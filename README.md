@@ -9,8 +9,18 @@ Colección de ejemplos genéricos para MikroTik con tres enlaces WAN y una LAN. 
 | [balanceo-tres-wan.rsc](balanceo-tres-wan.rsc) | Distribuye conexiones nuevas entre tres WAN mediante clasificación por pares de direcciones. Define tres tablas marcadas con una ruta preferida y dos alternativas por tabla. |
 | [monitoreo-failover.rsc](monitoreo-failover.rsc) | Comprueba alcance ICMP fuera de los gateways. Cada monitor tiene una ruta de sonda fijada a su WAN y una ruta blackhole de seguridad. Deshabilita y restaura las rutas con comentarios correspondientes a esa WAN. |
 | [inventario-clientes.rsc](inventario-clientes.rsc) | Consulta concesiones DHCP en estado bound y cruza MAC con la tabla de hosts del bridge para mostrar IP, hostname, puerto y MAC. Es de solo lectura. |
-| [monitoreo-consumo.rsc](monitoreo-consumo.rsc) | Crea colas por cliente DHCP, toma muestras cada minuto y registra alertas por velocidad sostenida. |
+| [monitoreo-consumo.rsc](monitoreo-consumo.rsc) | Crea colas por hostname DHCP y MAC, toma muestras cada minuto y registra alertas por velocidad sostenida utilizando una clave estable. |
 | [historial-dhcp.rsc](historial-dhcp.rsc) | Añade un registro DHCP rotativo de 1500 eventos en RAM. Sirve para revisar asignaciones y liberaciones sin escribir continuamente en la memoria flash. |
+
+## Documentación y actualización
+
+- [Guía técnica en español](docs/es/GUIA-TECNICA.md).
+- [Identificación automática y migración](docs/es/IDENTIFICACION-CLIENTES.md).
+- [Actualización de instalaciones HOME](actualizacion-clientes.rsc) y [actualización de instalaciones LAB](actualizacion-clientes-lab.rsc).
+- [Registro de cambios](CHANGELOG-clientes.md).
+- [Telegram](TELEGRAM.md) (opcional).
+
+**Instalación existente:** utilizar exclusivamente la migración de su prefijo, después del respaldo y de pausar el scheduler. No volver a importar el instalador nuevo sobre el mismo conjunto de clientes.
 
 ### Parámetros de referencia
 
@@ -81,10 +91,10 @@ El DHCP por sí solo no mide tráfico. El monitor de consumo de la siguiente sec
 
 1. Revisar que no haya Simple Queues que se superpongan con las IP de clientes y que FastTrack no omita el tráfico a medir.
 2. Importar `monitoreo-consumo.rsc` en Safe Mode. La tarea programada queda deshabilitada.
-3. Ejecutar `/system script run LAB-TRAFFIC-SYNC` y revisar las colas por cliente. El ejemplo utiliza un techo de 1 Gbps por dirección para activar los contadores; adaptarlo a la capacidad física. No se aplica un límite de 100 Mbps.
+3. Ejecutar `/system script run LAB-TRAFFIC-SYNC` y revisar las colas por cliente. Cada nombre muestra el hostname DHCP normalizado y la MAC; el comentario de cola es la clave estable. El ejemplo utiliza un techo de 1 Gbps por dirección para activar los contadores; adaptarlo a la capacidad física. No se aplica un límite de 100 Mbps.
 4. Generar tráfico normal desde un cliente y verificar que los contadores aumenten en `/queue simple print stats where comment~"LAB-TRAFFIC-"`. WinBox > Queues > Simple Queues muestra Rate, Bytes y paquetes.
 5. Ejecutar una sola vez `/system script run LAB-TRAFFIC-ALERT` para inicializar la medición. Habilitar la tarea con `/system scheduler enable [find where name="LAB-TRAFFIC-MONITOR"]`. Confirmar aumento de Run Count y ausencia de errores de script.
-6. El monitor calcula subida + bajada a partir de la variación de contadores de bytes. Un minuto supera 100 Mbps si transfiere más de 750.000.000 bytes. Cinco muestras consecutivas generan una alerta en Log. El contador de muestras vuelve a cero al bajar el tráfico; no repite alertas continuamente durante el mismo episodio.
+6. El monitor calcula subida + bajada a partir de la variación de contadores de bytes. Un minuto supera 100 Mbps si transfiere más de 750.000.000 bytes. Cinco muestras consecutivas generan una alerta en Log. El contador de muestras vuelve a cero al bajar el tráfico, cambiar el target, deshabilitar la cola o detectar un reinicio de contadores; no repite alertas continuamente durante el mismo episodio.
 7. Las colas se incorporan para concesiones DHCP activas y se deshabilitan cuando dejan de estar activas. Una IP reasignada, una MAC aleatoria o intervalos de ejecución irregulares pueden afectar la atribución. Los contadores se reinician al reiniciar o modificarse ciertas colas; para históricos duraderos utilizar un colector externo.
 8. Si se desea Telegram, seguir la [guía de creación del bot y pruebas HTTPS](TELEGRAM.md), con un chat autorizado. La función opcional puede leer la variable global LABAlertText; no incluir tokens, ID de chat, direcciones ni datos reales de clientes en el repositorio. El ejemplo por sí solo registra alertas localmente: **no envía Telegram**.
 9. Para detener el monitor, deshabilitar la tarea LAB-TRAFFIC-MONITOR y las colas con el prefijo LAB-TRAFFIC-. No tocar colas existentes de otros servicios.
@@ -102,4 +112,4 @@ El tráfico que permanece dentro de un bridge y no atraviesa el router puede no 
 
 ## Alcance
 
-Ejemplos educativos y adaptables, no un export de una red específica. Revisar compatibilidad, capacidad del router y topología antes de usar. El inventario y el patrón de monitoreo se han comprobado en RouterOS 6.x, pero estas plantillas genéricas requieren pruebas propias después de sustituir los parámetros.
+Ejemplos educativos y adaptables, no un export de una red específica. Revisar compatibilidad, capacidad del router y topología antes de usar. El inventario y el patrón de monitoreo se han comprobado en RouterOS 6.x, pero estas plantillas genéricas requieren pruebas propias después de sustituir los parámetros. La actualización de identificación fue revisada estáticamente y aún debe validarse en el equipo objetivo.

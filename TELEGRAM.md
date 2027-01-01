@@ -32,7 +32,7 @@ Si no aparece ningún identificador, enviar un mensaje nuevo al bot y repetir. S
 
 - Verificar fecha/hora, DNS, salida HTTPS y certificados de confianza para el servidor de Telegram.
 - Crear un script local llamado `LAB-TELEGRAM` (corresponde al ejemplo genérico; adaptar el prefijo si se personalizó el monitor).
-- El script de alerta deja el texto en la variable global `LABAlertText`. El script de envío debe enviar ese texto al chat autorizado con la API HTTPS `sendMessage`.
+- El script de alerta deja el texto en la variable global `LABAlertText` (para HOME, usar `HOMEAlertText` y nombrar el script `HOME-TELEGRAM`). El script de envío debe enviar ese texto al chat autorizado con la API HTTPS `sendMessage`.
 - Usar `check-certificate=yes`; si falla la validación, corregir el almacén de confianza y el reloj. No desactivar la validación para esquivar errores.
 - La credencial quedará visible para administradores con acceso al script y podría aparecer en exportaciones. Guardarla solo localmente y restringir acceso. No subir copias de ese script ni respaldos a un repositorio público.
 
@@ -44,8 +44,8 @@ Ejemplo **para adaptar localmente**, no importar con los valores ficticios:
 :local chatId "CHAT_ID_LOCAL"
 :if ($token="TOKEN_LOCAL_NO_PUBLICAR") do={:error "Configurar token local"}
 :if ($chatId="CHAT_ID_LOCAL") do={:error "Configurar chat local"}
-# El texto generado por el monitor consta de caracteres ASCII controlados:
-# nombres de cola, IP/MAC y el umbral. No usar este JSON simple con texto arbitrario.
+# Si el nombre de cola procede del monitor actualizado, el hostname se normaliza a ASCII seguro.
+# No usar este JSON simple si se admiten nombres de cola modificados manualmente o texto arbitrario.
 :local payload ("{\"chat_id\":\"".$chatId."\",\"text\":\"".$LABAlertText."\"}")
 /tool fetch url=("https://api.telegram.org/bot".$token."/sendMessage") http-method=post http-header-field="Content-Type: application/json" http-data=$payload check-certificate=yes keep-result=no
 ```
