@@ -6,6 +6,7 @@
 - Conservación del umbral de más de 100 Mbps combinados durante cinco intervalos de un minuto.
 - Instalador genérico LAB actualizado. Migraciones separadas para instalaciones HOME y LAB.
 - Manual principal, guía técnica en español y guía detallada de identificación.
+- Manual completo en francés (instalación, operación, migración, Telegram y diagnóstico).
 - La integración Telegram continúa siendo opcional; no contiene tokens, chat ID ni información privada.
 
 La migración requiere pausar el scheduler existente, importar el archivo correspondiente y verificar colas, contadores y conectividad. No cambia rutas, NAT ni firewall. Revisión estática; prueba en RouterOS y publicación deben verificarse por separado.
