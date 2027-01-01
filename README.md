@@ -1,5 +1,13 @@
 # RouterOS 6.x — Balanceo, continuidad e inventario de clientes
 
+**MikroTik Home — Multi-WAN, failover & bandwidth monitoring toolkit**
+
+RouterOS 6.x scripts for home networks and labs: three-WAN connection balancing, WAN health checks, DHCP client inventory, per-client bandwidth tracking and optional Telegram alerts. The examples require customization and lab validation before deployment; never import on a live router without a backup and a recovery path.
+
+**[Download the trilingual ZIP](https://github.com/alejandroemiliopaez/MikroTik-Home/releases/download/v2027.01.01-preview/MikroTik-Home-2027-01-01-ES-FR-EN.zip)** · [Release notes](https://github.com/alejandroemiliopaez/MikroTik-Home/releases/tag/v2027.01.01-preview) · [English](docs/en/MANUAL.md) · [Español](docs/es/GUIA-TECNICA.md) · [Français](docs/fr/MANUEL.md)
+
+Feedback and reproducible issues using synthetic data are welcome. Please do not share real addresses, client identifiers or credentials.
+
 Colección de ejemplos genéricos para MikroTik con tres enlaces WAN y una LAN. No contiene configuraciones privadas, nombres de usuarios, direcciones reales, credenciales ni identificadores de clientes. Las herramientas se pueden utilizar por separado.
 
 ## Qué hace cada archivo
