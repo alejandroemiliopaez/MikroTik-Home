@@ -16,6 +16,7 @@ Colección de ejemplos genéricos para MikroTik con tres enlaces WAN y una LAN. 
 
 - [Guía técnica en español](docs/es/GUIA-TECNICA.md).
 - [Documentation française — manuel d'installation et d'exploitation](docs/fr/MANUEL.md).
+- [English documentation — installation and operations manual](docs/en/MANUAL.md).
 - [Identificación automática y migración](docs/es/IDENTIFICACION-CLIENTES.md).
 - [Actualización de instalaciones HOME](actualizacion-clientes.rsc) y [actualización de instalaciones LAB](actualizacion-clientes-lab.rsc).
 - [Registro de cambios](CHANGELOG-clientes.md).
