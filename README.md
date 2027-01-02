@@ -2,9 +2,9 @@
 
 **MikroTik Home — Multi-WAN, failover & bandwidth monitoring toolkit**
 
-RouterOS 6.x scripts for home networks and labs: three-WAN connection balancing, WAN health checks, DHCP client inventory, per-client bandwidth tracking and optional Telegram alerts. The examples require customization and lab validation before deployment; never import on a live router without a backup and a recovery path.
+RouterOS 6.x scripts for home networks and labs: three-WAN connection balancing, WAN health checks, DHCP client inventory, per-client bandwidth tracking and optional Telegram alerts for WAN outages, sustained speed, and four-hour per-client consumption reports. The examples require customization and lab validation before deployment; never import on a live router without a backup and a recovery path.
 
-**[Download the trilingual ZIP](https://github.com/alejandroemiliopaez/MikroTik-Home/releases/download/v2027.01.01-preview/MikroTik-Home-2027-01-01-ES-FR-EN.zip)** · [Release notes](https://github.com/alejandroemiliopaez/MikroTik-Home/releases/tag/v2027.01.01-preview) · [English](docs/en/MANUAL.md) · [Español](docs/es/GUIA-TECNICA.md) · [Français](docs/fr/MANUEL.md)
+**[Download latest source ZIP](https://github.com/alejandroemiliopaez/MikroTik-Home/archive/refs/heads/main.zip)** · [Previous preview release](https://github.com/alejandroemiliopaez/MikroTik-Home/releases/tag/v2027.01.01-preview) · [English](docs/en/MANUAL.md) · [Español](docs/es/GUIA-TECNICA.md) · [Français](docs/fr/MANUEL.md)
 
 Feedback and reproducible issues using synthetic data are welcome. Please do not share real addresses, client identifiers or credentials.
 
@@ -19,6 +19,7 @@ Colección de ejemplos genéricos para MikroTik con tres enlaces WAN y una LAN. 
 | [inventario-clientes.rsc](inventario-clientes.rsc) | Consulta concesiones DHCP en estado bound y cruza MAC con la tabla de hosts del bridge para mostrar IP, hostname, puerto y MAC. Es de solo lectura. |
 | [monitoreo-consumo.rsc](monitoreo-consumo.rsc) | Crea colas por hostname DHCP y MAC, toma muestras cada minuto y registra alertas por velocidad sostenida utilizando una clave estable. |
 | [historial-dhcp.rsc](historial-dhcp.rsc) | Añade un registro DHCP rotativo de 1500 eventos en RAM. Sirve para revisar asignaciones y liberaciones sin escribir continuamente en la memoria flash. |
+| [notificaciones-telegram-lab.rsc](notificaciones-telegram-lab.rsc) / [HOME](notificaciones-telegram-home.rsc) | Envío HTTPS de alertas de velocidad, caída WAN (solo DOWN) e informe de consumo cada 4 horas. Requiere configuración privada. |
 
 ## Documentación y actualización
 
@@ -43,6 +44,8 @@ Colección de ejemplos genéricos para MikroTik con tres enlaces WAN y una LAN. 
 | Alerta por velocidad combinada | Más de 100 Mbps en cada una de 5 muestras | Sí |
 | Equivalencia en bytes/minuto | 750.000.000 bytes/minuto | Sí |
 | Notificación | Log; Telegram opcional | Sí |
+| Alerta WAN | Consulta cada 30 s, solo DOWN | Sí |
+| Informe de consumo | Cada cuatro horas; muestra de 1 min | Sí |
 | Techo de cola de ejemplo | 1 Gbps por dirección | Sí, según puerto y capacidad |
 
 La alerta no es una cuota de volumen ni bloquea conexiones. El script cuenta los intervalos y alerta una vez por episodio; no corresponde a una tarea de espionaje de navegación.
@@ -106,10 +109,14 @@ El DHCP por sí solo no mide tráfico. El monitor de consumo de la siguiente sec
 5. Ejecutar una sola vez `/system script run LAB-TRAFFIC-ALERT` para inicializar la medición. Habilitar la tarea con `/system scheduler enable [find where name="LAB-TRAFFIC-MONITOR"]`. Confirmar aumento de Run Count y ausencia de errores de script.
 6. El monitor calcula subida + bajada a partir de la variación de contadores de bytes. Un minuto supera 100 Mbps si transfiere más de 750.000.000 bytes. Cinco muestras consecutivas generan una alerta en Log. El contador de muestras vuelve a cero al bajar el tráfico, cambiar el target, deshabilitar la cola o detectar un reinicio de contadores; no repite alertas continuamente durante el mismo episodio.
 7. Las colas se incorporan para concesiones DHCP activas y se deshabilitan cuando dejan de estar activas. Una IP reasignada, una MAC aleatoria o intervalos de ejecución irregulares pueden afectar la atribución. Los contadores se reinician al reiniciar o modificarse ciertas colas; para históricos duraderos utilizar un colector externo.
-8. Si se desea Telegram, seguir la [guía de creación del bot y pruebas HTTPS](TELEGRAM.md), con un chat autorizado. La función opcional puede leer la variable global LABAlertText; no incluir tokens, ID de chat, direcciones ni datos reales de clientes en el repositorio. El ejemplo por sí solo registra alertas localmente: **no envía Telegram**.
+8. Si se desea Telegram, utilizar la [guía de instalación, prueba y reversión](TELEGRAM.md) y el módulo LAB o HOME. Requiere bot propio, chat autorizado y TLS verificado. Las tareas nuevas quedan deshabilitadas hasta validarlas. El monitor por sí solo sigue registrando alertas locales.
 9. Para detener el monitor, deshabilitar la tarea LAB-TRAFFIC-MONITOR y las colas con el prefijo LAB-TRAFFIC-. No tocar colas existentes de otros servicios.
 
 El tráfico que permanece dentro de un bridge y no atraviesa el router puede no verse en las colas. La medición no captura contenido de comunicaciones; registra cantidad y velocidad. Evaluar CPU y latencia antes de extenderla a muchos dispositivos.
+
+## 4.1. Notificaciones e informes por Telegram
+
+El complemento usa las sondas Netwatch existentes sin modificar rutas ni failover. Notifica solo caídas, reintenta cuando retorna alguna conectividad y acumula el volumen por dispositivo (subida + bajada) en ventanas de cuatro horas. La política `policy` junto a `test` en scripts y scheduler permite mantener estado entre muestras. El período parcial se pierde si se reinicia el router. Ver [guía completa](TELEGRAM.md) y manuales en los tres idiomas.
 
 ## 5. Reversión
 

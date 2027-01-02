@@ -9,7 +9,7 @@ Mostrar en WinBox **hostname - MAC** para cada dispositivo con una concesión IP
 - Reutiliza las colas gestionadas, solo modifica nombre y target si cambian, y conserva el máximo existente. Las nuevas colas se crean con techo de 1 Gbps por sentido.
 - Deshabilita las colas cuando no hay concesión bound para su MAC. No equivale a detectar desconexión Wi-Fi en tiempo real.
 - Calcula subida + bajada con diferencias de bytes. Cinco intervalos consecutivos de 60 segundos por encima de 750.000.000 bytes disparan una advertencia local; equivale a más de 100 Mbps combinados. Si cambia el target, se deshabilita la cola, falta una muestra válida o cae el contador, se inicia una nueva ventana.
-- Si existe el script Telegram opcional del prefijo correspondiente, se lo invoca al generar una alerta. No se incluye un bot ni se envían mensajes por defecto.
+- Si existe el script Telegram opcional del prefijo correspondiente, se lo invoca al generar una alerta. No se incluye un bot ni se envían mensajes por defecto. El módulo opcional de [Telegram](../../TELEGRAM.md) incorpora alertas WAN y un resumen por cliente cada cuatro horas.
 
 ## Elegir el archivo
 | Situación | Archivo |
@@ -55,3 +55,6 @@ Ante cualquier error, mantener el scheduler detenido, restaurar las fuentes prev
 
 ## Limitaciones
 Una MAC privada puede cambiar y crear una nueva identidad. Un dispositivo puede tener varias IP o usar una IP manual; el monitor asume una concesión IPv4 bound por MAC. Las colas cuentan tráfico que cruza el router; FastTrack, IPv6 y tráfico local puenteado pueden no estar representados. Los contadores de RAM no constituyen históricos diarios o mensuales. RouterOS 6.x requiere prueba en el modelo/versión objetivo. No publicar datos reales de clientes, credenciales ni tokens.
+
+## Permisos y resumen periódico
+La alerta y el scheduler de tráfico necesitan `read,write,policy,test` para conservar variables globales entre muestras; las plantillas actualizadas aplican esa política. El módulo opcional de Telegram usa el mismo prefijo y conserva el volumen de cada período en RAM. Consultar la [guía de instalación y pruebas](../../TELEGRAM.md) antes de habilitarlo.

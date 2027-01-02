@@ -4,7 +4,7 @@
 # Despues: ejecutar SYNC y ALERT una vez y reactivar el scheduler de 1 minuto.
 :if (([:len [/system script find where name="HOME-TRAFFIC-ALERT"]]!=1) or ([:len [/system script find where name="HOME-TRAFFIC-SYNC"]]!=1)) do={:error "Se requieren ambos scripts existentes"}
 :if ([:len [/system scheduler find where name="HOME-TRAFFIC-MONITOR" and disabled=no]]>0) do={:error "Pausar primero el scheduler de consumo"}
-/system script set [find where name="HOME-TRAFFIC-ALERT"] source={
+/system script set [find where name="HOME-TRAFFIC-ALERT"] policy=read,write,policy,test source={
     :global HOMEprev
     :global HOMEhits
     :global HOMEtarget
@@ -86,3 +86,6 @@
         }
     }
 }
+
+# Global state must persist between scheduled executions (RouterOS 6.x).
+:if ([:len [/system scheduler find where name="HOME-TRAFFIC-MONITOR"]]=1) do={/system scheduler set [find where name="HOME-TRAFFIC-MONITOR"] policy=read,write,policy,test};

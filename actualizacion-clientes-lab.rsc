@@ -4,7 +4,7 @@
 # Despues: ejecutar SYNC y ALERT una vez y reactivar el scheduler de 1 minuto.
 :if (([:len [/system script find where name="LAB-TRAFFIC-ALERT"]]!=1) or ([:len [/system script find where name="LAB-TRAFFIC-SYNC"]]!=1)) do={:error "Se requieren ambos scripts existentes"}
 :if ([:len [/system scheduler find where name="LAB-TRAFFIC-MONITOR" and disabled=no]]>0) do={:error "Pausar primero el scheduler de consumo"}
-/system script set [find where name="LAB-TRAFFIC-ALERT"] source={
+/system script set [find where name="LAB-TRAFFIC-ALERT"] policy=read,write,policy,test source={
     :global LABprev
     :global LABhits
     :global LABtarget
@@ -86,3 +86,6 @@
         }
     }
 }
+
+# Global state must persist between scheduled executions (RouterOS 6.x).
+:if ([:len [/system scheduler find where name="LAB-TRAFFIC-MONITOR"]]=1) do={/system scheduler set [find where name="LAB-TRAFFIC-MONITOR"] policy=read,write,policy,test};

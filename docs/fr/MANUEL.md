@@ -164,51 +164,59 @@ Pour une installation LAB existante, remplacer HOME par LAB dans les commandes e
 
 ## 7. Notifications Telegram (facultatif)
 
-Les alertes locales fonctionnent sans Telegram. Créer un bot propre et un chat autorisé avec accès HTTPS.
+Le nouveau module envoie trois types de messages : chute WAN (contrôle toutes les 30 secondes, DOWN uniquement), débit cumulé supérieur à 100 Mbps durant cinq mesures consécutives d'une minute, et bilan de consommation par client toutes les quatre heures. Il utilise Netwatch et les files simples existantes sans modifier les routes, le basculement, le NAT ni les files.
 
-1. Ouvrir [@BotFather](https://t.me/BotFather) et envoyer `/newbot`.
-2. Choisir un nom et un nom d'utilisateur disponible se terminant par `bot`.
-3. Conserver le jeton dans un gestionnaire de mots de passe, sans le publier.
-4. Dans le chat destinataire autorisé, ouvrir ce bot et envoyer `/start`.
+### Préparer le bot privé et HTTPS
 
-### Obtenir l'identifiant du chat
+Créer un bot avec [@BotFather](https://t.me/BotFather), choisir un identifiant se terminant par bot, conserver le jeton dans un gestionnaire de mots de passe et envoyer /start au bot depuis le chat privé destinataire. Utiliser l'exemple PowerShell getUpdates de [TELEGRAM.md](../../TELEGRAM.md) pour obtenir l'identifiant du chat, sans publier le jeton. Vérifier DNS, horloge et certificats TLS de confiance :
 
-Exécuter localement dans un terminal PowerShell de confiance. Le jeton est demandé en saisie sécurisée et n'est pas inscrit littéralement dans la commande.
+~~~routeros
+/tool fetch url="https://api.telegram.org/robots.txt" check-certificate=yes keep-result=no
+~~~
 
-```powershell
-$secure = Read-Host "Jeton du bot" -AsSecureString
-$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-try {
-    $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-    $updates = Invoke-RestMethod -Uri ("https://api.telegram.org/bot{0}/getUpdates" -f $token)
-    $updates.result | ForEach-Object { $_.message.chat.id } | Where-Object { $_ } | Select-Object -Unique
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-    Remove-Variable token,secure,updates -ErrorAction SilentlyContinue
-}
-```
+Si la vérification échoue, obtenir la CA racine publique appropriée auprès de son émetteur officiel, vérifier son empreinte et l'importer. Ne jamais désactiver la vérification des certificats.
 
-Si aucun identifiant n'apparaît, envoyer un nouveau message au bot et recommencer. Si un webhook est actif, getUpdates ne fonctionne pas.
+Créer un fichier privé ASCII sur une seule ligne JETON_REEL|ID_CHAT_REEL, sans BOM ni saut final. Le nommer LAB-TELEGRAM-PRIVATE.txt ou HOME-TELEGRAM-PRIVATE.txt selon le préfixe du moniteur et le transférer via Files dans WinBox. Supprimer la copie temporaire en clair sur le PC. Le fichier est lisible par les administrateurs du routeur ; utiliser un emplacement persistant si nécessaire et adapter la référence du script. Ne pas publier le fichier, les exports réels ou les sauvegardes privées. Révoquer un jeton exposé via BotFather.
 
-### Préparer l'envoi sur RouterOS
+### Installer, tester et activer
 
-Vérifier la date, l'heure, DNS, HTTPS et les certificats de confiance. Créer localement un script `LAB-TELEGRAM` utilisant `LABAlertText` (pour HOME, `HOME-TELEGRAM` et `HOMEAlertText`). L'exemple suivant doit être adapté exclusivement sur le routeur. Ne pas le publier avec des valeurs réelles. Le jeton peut être visible par les administrateurs ou dans un export.
+Choisir [notificaciones-telegram-lab.rsc](../../notificaciones-telegram-lab.rsc) pour LAB ou [notificaciones-telegram-home.rsc](../../notificaciones-telegram-home.rsc) pour HOME. Le moniteur de trafic et les sondes Netwatch actives du même préfixe doivent exister. Ne pas importer sur un expéditeur déjà présent. Les nouvelles tâches sont désactivées par défaut.
 
-```routeros
-:global LABAlertText
-:local token "TOKEN_LOCAL_NO_PUBLICAR"
-:local chatId "CHAT_ID_LOCAL"
-:if ($token="TOKEN_LOCAL_NO_PUBLICAR") do={:error "Configurar token local"}
-:if ($chatId="CHAT_ID_LOCAL") do={:error "Configurar chat local"}
-# Le nom d'hôte est normalisé en ASCII sûr par le moniteur actualisé.
-# Ne pas employer ce JSON simple avec des noms modifiés manuellement ou du texte arbitraire.
-:local payload ("{\"chat_id\":\"".$chatId."\",\"text\":\"".$LABAlertText."\"}")
-/tool fetch url=("https://api.telegram.org/bot".$token."/sendMessage") http-method=post http-header-field="Content-Type: application/json" http-data=$payload check-certificate=yes keep-result=no
-```
+~~~routeros
+/import file-name=notificaciones-telegram-lab.rsc
+/system scheduler disable [find where name="LAB-TRAFFIC-MONITOR"]
+/system script set [find where name="LAB-TRAFFIC-ALERT"] policy=read,write,policy,test
+/system scheduler set [find where name="LAB-TRAFFIC-MONITOR"] policy=read,write,policy,test
+~~~
 
-Conserver `check-certificate=yes` ; corriger les certificats de confiance et l'horloge si la vérification TLS échoue. Adapter les politiques du script et du planificateur aux droits strictement nécessaires pour fetch. Vérifier la syntaxe et TLS sur la version cible.
+Attendre la fin des exécutions du moniteur existant avant de modifier les autorisations. Les politiques policy et test permettent de conserver les variables globales entre les exécutions planifiées ; ne pas contourner le contrôle des permissions.
 
-Arrêter temporairement le moniteur, initialiser le texte d'alerte avec un message de test non sensible et exécuter le script Telegram. Confirmer la réception dans le seul chat autorisé. Réactiver le moniteur et vérifier les mesures. En cas d'échec, une alerte locale est journalisée ; aucune garantie de livraison hors ligne ni de nouvelle tentative automatique.
+~~~routeros
+:global LABAlertText "TEST TRAFIC"; /system script run LAB-TELEGRAM
+:global LABWanTest true; /system script run LAB-WAN-ALERT
+/system script run LAB-USAGE-REPORT
+:global LABUsageTest true; /system script run LAB-USAGE-REPORT
+~~~
+
+Vérifier les trois messages dans le chat autorisé. Les tests n'interrompent pas le WAN et ne réinitialisent pas le bilan. Générer du trafic, reprendre une mesure, vérifier les totaux puis activer :
+
+~~~routeros
+/system scheduler enable [find where name="LAB-TRAFFIC-MONITOR"]
+/system scheduler enable [find where name="LAB-WAN-MONITOR"]
+/system scheduler enable [find where name="LAB-USAGE-MONITOR"]
+/system scheduler print detail
+/log print where message~"LAB-WAN-ALERT|LAB-USAGE-REPORT|LAB-TELEGRAM"
+~~~
+
+Pour HOME, remplacer LAB par HOME dans toutes les commandes. Vérifier Run Count, les compteurs et les journaux. Un test planifié ponctuel avec les mêmes permissions permet de confirmer l'envoi automatique. Un test de coupure physique doit être réalisé en maintenance contrôlée.
+
+### Fonctionnement et limites
+
+Les alertes WAN concernent uniquement DOWN, sans message de rétablissement. Si tous les liens tombent, les messages en attente sont envoyés lorsqu'une sonde revient UP. Une sonde ICMP peut donner un faux positif. Les octets sont mesurés chaque minute par commentaire stable de file ; le bilan comporte nom/MAC, volume montant + descendant en MB décimaux et total général. Le premier bilan arrive quatre heures après initialisation, sans horaire fixe. Après envoi réussi, seuls les accumulateurs de période sont remis à zéro. En cas d'échec, le volume est conservé et l'envoi réessayé ; une livraison partielle de plusieurs pages peut produire des doublons. Réinitialisations des compteurs ou suppression de files entre mesures peuvent perdre des octets ; une MAC aléatoire peut séparer un appareil en plusieurs entrées. Le trafic hors des files n'est pas mesuré. Les données de période et alertes en attente sont en RAM, perdues au redémarrage. Telegram reçoit des métadonnées privées, jamais le contenu de navigation ; utiliser uniquement un chat autorisé.
+
+Pour retirer le module, désactiver et supprimer uniquement les tâches WAN/USAGE-MONITOR, les scripts WAN-ALERT, USAGE-REPORT et TELEGRAM du préfixe choisi, puis le fichier privé s'il n'est plus utilisé. Conserver routes, Netwatch, files et moniteur de trafic local. Voir le [guide espagnol complet](../../TELEGRAM.md).
+
+La méthode a été vérifiée sur RouterOS 6.49.24 : validation TLS, envois manuel et planifié, accumulation réelle d'octets. Les variantes génériques LAB/HOME nécessitent leur propre validation. Aucune coupure physique ni période complète de quatre heures n'a été testée.
 
 ## 8. Exploitation et diagnostic
 

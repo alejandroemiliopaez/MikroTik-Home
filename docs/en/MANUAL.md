@@ -164,51 +164,59 @@ For an existing LAB installation, replace HOME with LAB in the commands and use 
 
 ## 7. Telegram notifications (optional)
 
-Local alerts work without Telegram. To receive external messages, create your own bot and select an authorized chat with HTTPS connectivity.
+The new add-on sends three kinds of notification: WAN DOWN (check every 30 seconds), sustained combined upload/download above 100 Mbps for five consecutive one-minute samples, and a per-client usage summary every four hours. It uses the existing Netwatch and Simple Queues; it does not change failover, routes, NAT or queues.
 
-1. Open [@BotFather](https://t.me/BotFather) and send `/newbot`.
-2. Choose a display name and an available username ending in `bot`.
-3. Store the token in a password manager. Do not publish it, paste it into screenshots or include it in public logs.
-4. In the authorized recipient chat, open the bot and send `/start`.
+### Prepare a private bot and HTTPS
 
-### Get the chat ID
+Create a bot using [@BotFather](https://t.me/BotFather), choose a username ending in bot, save its token securely, and send /start to that bot from the intended private chat. Use the local PowerShell getUpdates example in [TELEGRAM.md](../../TELEGRAM.md) to obtain the chat ID; never paste your token into the repository. Verify DNS, clock and trusted TLS certificates. Test with:
 
-Run the following example in a trusted local PowerShell terminal. The token is entered through a secure prompt rather than included as a literal command.
+~~~routeros
+/tool fetch url="https://api.telegram.org/robots.txt" check-certificate=yes keep-result=no
+~~~
 
-```powershell
-$secure = Read-Host "Bot token" -AsSecureString
-$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-try {
-    $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-    $updates = Invoke-RestMethod -Uri ("https://api.telegram.org/bot{0}/getUpdates" -f $token)
-    $updates.result | ForEach-Object { $_.message.chat.id } | Where-Object { $_ } | Select-Object -Unique
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-    Remove-Variable token,secure,updates -ErrorAction SilentlyContinue
-}
-```
+If certificate verification fails, obtain the appropriate public root CA from its official issuer, verify its fingerprint and import it. Never disable certificate checking.
 
-If no identifier is returned, send another message to the bot and repeat the procedure. If a webhook is active, getUpdates will not work until the webhook is removed through the bot's authorized configuration.
+Make a private ASCII file with one line TOKEN_REAL|CHAT_ID_REAL (no BOM or trailing newline). Name it LAB-TELEGRAM-PRIVATE.txt or HOME-TELEGRAM-PRIVATE.txt according to the existing monitoring prefix and upload it via WinBox Files. Delete the temporary plaintext PC copy. This file is readable by router administrators; store it persistently if your router requires a flash directory, adapting the script reference. Do not publish it or private exports/backups. Revoke exposed tokens in BotFather.
 
-### Configure the sender on RouterOS
+### Install, test and enable
 
-Verify date and time, DNS, HTTPS connectivity and trusted certificates. Create a local `LAB-TELEGRAM` script using `LABAlertText` (for HOME, use `HOME-TELEGRAM` and `HOMEAlertText`). Adapt this example exclusively on the router. Do not publish it with real values. Administrators with script access may see the token, and it may appear in exports.
+Use [notificaciones-telegram-lab.rsc](../../notificaciones-telegram-lab.rsc) for LAB or [notificaciones-telegram-home.rsc](../../notificaciones-telegram-home.rsc) for HOME. An existing traffic monitor and enabled Netwatch probes matching the prefix are required; do not import over an existing sender. The new schedulers are disabled by default.
 
-```routeros
-:global LABAlertText
-:local token "TOKEN_LOCAL_NO_PUBLICAR"
-:local chatId "CHAT_ID_LOCAL"
-:if ($token="TOKEN_LOCAL_NO_PUBLICAR") do={:error "Configurar token local"}
-:if ($chatId="CHAT_ID_LOCAL") do={:error "Configurar chat local"}
-# The updated monitor normalizes hostnames to safe ASCII characters.
-# Do not use this simple JSON with manually edited queue names or arbitrary text.
-:local payload ("{\"chat_id\":\"".$chatId."\",\"text\":\"".$LABAlertText."\"}")
-/tool fetch url=("https://api.telegram.org/bot".$token."/sendMessage") http-method=post http-header-field="Content-Type: application/json" http-data=$payload check-certificate=yes keep-result=no
-```
+~~~routeros
+/import file-name=notificaciones-telegram-lab.rsc
+/system scheduler disable [find where name="LAB-TRAFFIC-MONITOR"]
+/system script set [find where name="LAB-TRAFFIC-ALERT"] policy=read,write,policy,test
+/system scheduler set [find where name="LAB-TRAFFIC-MONITOR"] policy=read,write,policy,test
+~~~
 
-Keep `check-certificate=yes`. If TLS verification fails, correct the certificate trust store and clock instead of disabling verification. Set script and scheduler policies to the minimum permissions required for fetch on the installed version. Verify syntax and TLS on the target version.
+Pause the existing traffic scheduler and wait for running jobs to finish before modifying its permissions. The policy and test permissions allow scheduled global state to persist; do not bypass permission checks.
 
-Temporarily pause the monitor, initialize the alert text with a non-sensitive test message, and execute the Telegram script. Verify that the message reaches only the intended chat. Resume monitoring and check the samples. If sending fails, a local warning is logged; there is no guaranteed offline delivery or automatic retry.
+~~~routeros
+:global LABAlertText "TRAFFIC TEST"; /system script run LAB-TELEGRAM
+:global LABWanTest true; /system script run LAB-WAN-ALERT
+/system script run LAB-USAGE-REPORT
+:global LABUsageTest true; /system script run LAB-USAGE-REPORT
+~~~
+
+Confirm all test messages in the authorized chat. These tests do not interrupt a WAN or reset the period. Generate traffic, sample again, verify totals, then enable:
+
+~~~routeros
+/system scheduler enable [find where name="LAB-TRAFFIC-MONITOR"]
+/system scheduler enable [find where name="LAB-WAN-MONITOR"]
+/system scheduler enable [find where name="LAB-USAGE-MONITOR"]
+/system scheduler print detail
+/log print where message~"LAB-WAN-ALERT|LAB-USAGE-REPORT|LAB-TELEGRAM"
+~~~
+
+For HOME, substitute HOME for LAB in every command. Inspect Run Count, actual counters and logs; a one-shot scheduler test with the same permissions confirms scheduled delivery. A real outage test must be done during controlled maintenance.
+
+### Behavior and limitations
+
+WAN alerts are DOWN only (no recovery message); if all links fail, pending notices wait until any probe is UP. A failed ICMP probe can be a false positive. Usage is sampled every minute by stable queue comment; reports include visible client name/MAC, combined upload/download in decimal MB and overall total. The first report is four hours after initialization, not at fixed wall-clock times. A successful report clears only the period accumulators. Failed deliveries retry with accumulated data; partial multipage delivery may duplicate pages. Counter resets or deletion between samples can lose traffic; MAC randomization can split devices. Data not passing through queues is not measured. RAM-based partial periods and pending alerts are lost on reboot. Telegram receives private network metadata; use only an authorized chat. No browsing content is collected.
+
+To remove the add-on, disable and delete only the WAN/USAGE monitor schedulers and WAN-ALERT, USAGE-REPORT and TELEGRAM scripts of the chosen prefix, and remove the private file if unused. Retain the existing routes, Netwatch, queues and local traffic monitor. See [the full Spanish guide](../../TELEGRAM.md).
+
+The underlying approach was checked on RouterOS 6.49.24 with certificate verification, manual and scheduled Telegram sends and actual byte accumulation. The generic LAB/HOME packaging requires its own validation; no physical outage or full four-hour cycle was tested.
 
 ## 8. Operations and troubleshooting
 

@@ -1,19 +1,24 @@
-# Alertas de tráfico por Telegram — RouterOS 6.x
+# Notificaciones Telegram y consumo periódico — RouterOS 6.x
 
-Este manual complementa [monitoreo-consumo.rsc](monitoreo-consumo.rsc). La medición y las alertas locales funcionan sin Telegram. Para recibir mensajes externos se necesita un bot propio, un chat autorizado y conectividad HTTPS.
+Complemento opcional de [monitoreo-consumo.rsc](monitoreo-consumo.rsc) y [monitoreo-failover.rsc](monitoreo-failover.rsc). No es un export ni modifica rutas, NAT, firewall, colas o los scripts de Netwatch.
 
-## 1. Crear el bot
+## Funciones
 
-1. Abrir [@BotFather](https://t.me/BotFather) en Telegram y enviar `/newbot`.
-2. Elegir un nombre y un nombre de usuario disponible terminado en `bot`.
-3. Guardar el token que devuelve BotFather en un gestor de contraseñas. No copiarlo a GitHub, capturas, logs ni mensajes públicos.
-4. Abrir el nuevo bot desde su nombre de usuario y enviarle `/start` desde el chat individual que recibirá las alertas. Un bot no inicia un chat privado por sí solo.
+| Evento | Comportamiento |
+|---|---|
+| WAN caída | Consulta Netwatch cada 30 segundos; avisa solo al entrar en estado down. Usa las sondas WAN ya configuradas (20 s en el ejemplo). |
+| Velocidad elevada | Más de 100 Mbps combinados en cada una de cinco muestras de un minuto, una alerta por episodio. |
+| Resumen de consumo | Muestra cada minuto; informe después de cuatro horas desde la primera muestra y cada cuatro horas posteriormente. Incluye nombre/MAC de cola y total de subida + bajada por cliente, más total general en MB decimales. |
 
-## 2. Obtener el chat ID
+No se bloquea a los clientes. Si todos los enlaces caen, la alerta espera hasta que alguna sonda vuelva a estar activa. Un fallo de sonda no siempre implica caída real del ISP; no se notifica recuperación.
 
-En una consola PowerShell **local** y de confianza, ejecutar este ejemplo. Introducir el token cuando se solicite; no queda escrito literalmente en el historial de comandos.
+## 1. Preparar el bot
 
-```powershell
+1. En Telegram, abrir [@BotFather](https://t.me/BotFather), enviar /newbot y elegir nombre de usuario terminado en bot.
+2. Guardar el token en un gestor de contraseñas. Abrir el bot y enviar /start desde el chat privado receptor.
+3. Obtener el chat ID únicamente de una sesión local de confianza. En PowerShell, este ejemplo no escribe el token literalmente en el historial:
+
+~~~powershell
 $secure = Read-Host "Token del bot" -AsSecureString
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
@@ -24,44 +29,73 @@ try {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
     Remove-Variable token,secure,updates -ErrorAction SilentlyContinue
 }
-```
+~~~
 
-Si no aparece ningún identificador, enviar un mensaje nuevo al bot y repetir. Si el bot usa webhook, la obtención por getUpdates no funciona mientras el webhook esté activo.
+Si no hay resultados, enviar otro mensaje al bot; getUpdates no funciona con un webhook activo.
 
-## 3. Preparar el envío en RouterOS
+## 2. Preparar RouterOS
 
-- Verificar fecha/hora, DNS, salida HTTPS y certificados de confianza para el servidor de Telegram.
-- Crear un script local llamado `LAB-TELEGRAM` (corresponde al ejemplo genérico; adaptar el prefijo si se personalizó el monitor).
-- El script de alerta deja el texto en la variable global `LABAlertText` (para HOME, usar `HOMEAlertText` y nombrar el script `HOME-TELEGRAM`). El script de envío debe enviar ese texto al chat autorizado con la API HTTPS `sendMessage`.
-- Usar `check-certificate=yes`; si falla la validación, corregir el almacén de confianza y el reloj. No desactivar la validación para esquivar errores.
-- La credencial quedará visible para administradores con acceso al script y podría aparecer en exportaciones. Guardarla solo localmente y restringir acceso. No subir copias de ese script ni respaldos a un repositorio público.
+- Respaldar la configuración de modo privado, revisar versión, fecha/hora, DNS y conectividad HTTPS. Usar una sesión de administración de confianza.
+- Validar HTTPS con /tool fetch url="https://api.telegram.org/robots.txt" check-certificate=yes keep-result=no. En RouterOS 6 puede ser necesario importar la CA pública raíz correcta, obtenida de su emisor oficial y verificada por huella. No desactivar la verificación TLS.
+- Elegir **LAB** para instalación genérica nueva, o **HOME** si el monitor existente y los comentarios de colas/Netwatch usan ese prefijo. No mezclar los prefijos.
+- Crear localmente el archivo de configuración privado LAB-TELEGRAM-PRIVATE.txt (o HOME-TELEGRAM-PRIVATE.txt), en ASCII, una sola línea, sin BOM ni salto final: TOKEN_REAL|CHAT_ID_REAL. Sustituir ambos valores; no incluir comillas. Subirlo al router mediante Files en WinBox y eliminar la copia temporal en texto claro de la PC. Evitar rutas de almacenamiento volátil si el dispositivo requiere una ubicación persistente; en ese caso adaptar exclusivamente la referencia al archivo en los scripts.
+- Solo administradores de confianza deben acceder al router, al archivo y a los respaldos. El archivo no está cifrado en el router. Nunca publicarlo, subir un export real ni habilitar logging de URL con token. Si se expone el token, revocarlo en BotFather.
 
-Ejemplo **para adaptar localmente**, no importar con los valores ficticios:
+## 3. Instalación y activación
 
-```routeros
-:global LABAlertText
-:local token "TOKEN_LOCAL_NO_PUBLICAR"
-:local chatId "CHAT_ID_LOCAL"
-:if ($token="TOKEN_LOCAL_NO_PUBLICAR") do={:error "Configurar token local"}
-:if ($chatId="CHAT_ID_LOCAL") do={:error "Configurar chat local"}
-# Si el nombre de cola procede del monitor actualizado, el hostname se normaliza a ASCII seguro.
-# No usar este JSON simple si se admiten nombres de cola modificados manualmente o texto arbitrario.
-:local payload ("{\"chat_id\":\"".$chatId."\",\"text\":\"".$LABAlertText."\"}")
-/tool fetch url=("https://api.telegram.org/bot".$token."/sendMessage") http-method=post http-header-field="Content-Type: application/json" http-data=$payload check-certificate=yes keep-result=no
-```
+Requisitos: debe existir el monitor de clientes y sus colas, y sondas Netwatch activas con comentarios LAB-WATCH-* (o HOME-WATCH-*). No importar sobre un módulo Telegram previo; revisar la migración manual antes. Las tareas nuevas quedan deshabilitadas.
 
-Ajustar las políticas de script y scheduler a las requeridas por el fetch en la versión instalada; otorgar solo las necesarias. La sintaxis y TLS deben verificarse en la versión objetivo antes de producción.
+~~~routeros
+/import file-name=notificaciones-telegram-lab.rsc
+~~~
 
-## 4. Probar y operar
+Para HOME, utilizar [notificaciones-telegram-home.rsc](notificaciones-telegram-home.rsc) y reemplazar LAB por HOME en todos los comandos siguientes.
 
-- Con el monitor temporalmente deshabilitado, inicializar manualmente LABAlertText con un mensaje de prueba no sensible y ejecutar LAB-TELEGRAM.
-- Confirmar que el mensaje llega solo al chat indicado.
-- Habilitar el monitor y revisar que los contadores se actualicen cada minuto. Cinco muestras consecutivas por encima del umbral generan una advertencia local y llaman al script de Telegram.
-- Si el envío falla, el monitor deja advertencia en el log local. No se garantiza entrega offline ni reintentos.
-- Evitar mandar datos de terceros a grupos públicos; las notificaciones externas contienen metadatos de red.
+En un monitor anterior, pausar el scheduler de tráfico, esperar que termine su ejecución, actualizar permisos y reactivarlo cuando corresponda. La política adicional policy y test permite conservar variables globales entre ejecuciones programadas. No habilitar dont-require-permissions.
 
-## Referencias oficiales
+~~~routeros
+/system scheduler disable [find where name="LAB-TRAFFIC-MONITOR"]
+/system script set [find where name="LAB-TRAFFIC-ALERT"] policy=read,write,policy,test
+/system scheduler set [find where name="LAB-TRAFFIC-MONITOR"] policy=read,write,policy,test
+~~~
 
-- [Telegram Bot Features — BotFather](https://core.telegram.org/bots/features)
+Prueba sin provocar corte ni modificar el contador real: 
+
+~~~routeros
+:global LABAlertText "PRUEBA TRAFICO"; /system script run LAB-TELEGRAM
+:global LABWanTest true; /system script run LAB-WAN-ALERT
+/system script run LAB-USAGE-REPORT
+:global LABUsageTest true; /system script run LAB-USAGE-REPORT
+~~~
+
+Confirmar los tres mensajes en el chat privado. Verificar el resumen después de generar tráfico real y otra muestra (la primera establece la línea base). Después habilitar:
+
+~~~routeros
+/system scheduler enable [find where name="LAB-TRAFFIC-MONITOR"]
+/system scheduler enable [find where name="LAB-WAN-MONITOR"]
+/system scheduler enable [find where name="LAB-USAGE-MONITOR"]
+/system scheduler print detail
+/log print where message~"LAB-WAN-ALERT|LAB-USAGE-REPORT|LAB-TELEGRAM"
+~~~
+
+Revisar aumento de Run Count y evolución de LABUsageTotals sin imprimir la credencial. Para una prueba completa del scheduler, activar el flag de prueba desde una tarea temporal con iguales permisos y retirarla después. Validar con tráfico de prueba y en una ventana de mantenimiento si se realiza un corte físico.
+
+## 4. Operación y límites
+
+- Los datos se calculan por diferencia de contadores de las Simple Queues etiquetadas. Se incluyen los dispositivos registrados aunque estén desconectados; los nuevos clientes entran al detectarse. No se contabiliza tráfico que no atraviesa las colas, ni necesariamente solo tráfico de Internet.
+- Los contadores de período y avisos pendientes residen en RAM. Un reinicio pierde el período parcial y los avisos pendientes. Un reset o eliminación de cola entre muestras puede perder tráfico; la MAC privada puede separar una misma persona en varios dispositivos.
+- El resumen comienza en la activación (no a horas fijas). Tras una entrega correcta, el acumulado vuelve a cero sin reiniciar las colas. Si falla el envío se conserva el acumulado y se vuelve a intentar; el período puede prolongarse, y los mensajes multipágina podrían duplicarse tras un fallo parcial. No se garantiza entrega durante indisponibilidad total.
+- Telegram recibe nombres/MAC y métricas: usar exclusivamente un chat autorizado. No transmite contenido de navegación. El nombre anunciado por DHCP es informativo.
+- El envío usa HTTPS con codificación de los caracteres del mensaje y sin token literal en el script. Los nombres no ASCII quedan normalizados.
+- Los scripts se derivan de una prueba en RouterOS 6.49.24: verificación TLS, envío manual y desde scheduler, y acumulación real. Las variantes genéricas LAB/HOME empaquetadas requieren prueba propia; no se validó un corte físico ni se esperó un período completo de cuatro horas.
+
+## 5. Reversión
+
+Deshabilitar y, solo si se desea retirar el módulo, eliminar los schedulers LAB-WAN-MONITOR y LAB-USAGE-MONITOR y los scripts LAB-WAN-ALERT, LAB-USAGE-REPORT y LAB-TELEGRAM (o correspondientes HOME). El monitor de tráfico puede seguir registrando alertas locales con sus permisos correctos. Eliminar el archivo privado únicamente si ya no se usa. No retirar sondas, rutas ni colas para desinstalar las notificaciones.
+
+## Referencias
+
 - [Telegram Bot API](https://core.telegram.org/bots/api)
-- [RouterOS — documentación](https://manual.mikrotik.com/)
+- [BotFather](https://core.telegram.org/bots/features)
+- [RouterOS scripting](https://help.mikrotik.com/docs/spaces/ROS/pages/47579229/Scripting)
+- [Persistencia de variables globales en tareas programadas](https://forum.mikrotik.com/t/scheduler-does-not-persist-global-variables-environment-between-runs/268971)

@@ -43,7 +43,7 @@
         }
     }
 }
-/system script add name=LAB-TRAFFIC-ALERT policy=read,write,test source={
+/system script add name=LAB-TRAFFIC-ALERT policy=read,write,policy,test source={
     :global LABprev
     :global LABhits
     :global LABtarget
@@ -88,7 +88,7 @@
         } else={:set ($LABhits->$k) 0; :set ($LABactive->$k) false}
     }
 }
-/system scheduler add name=LAB-TRAFFIC-MONITOR interval=1m start-time=startup on-event="/system script run LAB-TRAFFIC-SYNC; /system script run LAB-TRAFFIC-ALERT" policy=read,write,test disabled=yes
+/system scheduler add name=LAB-TRAFFIC-MONITOR interval=1m start-time=startup on-event="/system script run LAB-TRAFFIC-SYNC; /system script run LAB-TRAFFIC-ALERT" policy=read,write,policy,test disabled=yes
 # Ejecutar SYNC, verificar colas y navegacion; ejecutar ALERT para iniciar baseline.
 # Habilitar el scheduler solo tras revisar resultados. No ejecutar ALERT en paralelo.
-# Telegram es opcional, no incluido.
+# Telegram es opcional; ver notificaciones-telegram-lab.rsc y TELEGRAM.md.

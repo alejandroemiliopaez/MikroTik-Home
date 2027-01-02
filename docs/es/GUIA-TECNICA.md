@@ -22,7 +22,7 @@ Los tres proveedores se conectan al router. La LAN distribuye acceso mediante sw
 | Historial DHCP | [historial-dhcp.rsc](../../historial-dhcp.rsc) | Eventos en memoria |
 | Consumo | [monitoreo-consumo.rsc](../../monitoreo-consumo.rsc) | Colas con hostname/MAC, bytes y alertas |
 | Actualización | [Guía de identificación](IDENTIFICACION-CLIENTES.md) | Migración de HOME o LAB |
-| Telegram | [Guía](../../TELEGRAM.md) | Mensaje de prueba autorizado |
+| Telegram | [Guía de instalación](../../TELEGRAM.md), [LAB](../../notificaciones-telegram-lab.rsc) / [HOME](../../notificaciones-telegram-home.rsc) | Pruebas de caída, velocidad y resumen |
 
 ## Operación: WinBox
 - IP > DHCP Server > Leases: dirección, hostname y concesión.
@@ -33,6 +33,12 @@ Los tres proveedores se conectan al router. La LAN distribuye acceso mediante sw
 - Log: eventos DHCP, disponibilidad y alertas de tráfico.
 
 La alerta se dispara por cinco muestras consecutivas de 60 segundos con más de 100 Mbps combinados, no por volumen total ni cuota mensual. El historial DHCP guarda 1500 eventos rotativos en RAM; no persiste después del reinicio. Para gráficos históricos utilizar un colector protegido y definir una retención. Telegram es opcional y necesita un bot y chat autorizados.
+
+## Alertas de caída e informes cada 4 horas
+
+El complemento Telegram lee el estado de las sondas Netwatch cada 30 segundos, notifica solo DOWN y espera conectividad si caen todos los enlaces. El informe toma muestras cada minuto de las colas identificadas por comentario estable y suma subida + bajada durante cuatro horas desde su línea base. Identifica cada dispositivo por nombre/MAC y muestra el total general en MB decimales.
+
+Para instalar, configurar un archivo privado local con token y chat ID, validar TLS, elegir el instalador LAB o HOME que corresponda al prefijo del monitor existente, probar los tres envíos y habilitar las tareas siguiendo la [guía completa](../../TELEGRAM.md). Los scripts/schedulers que mantienen estado requieren `read,write,policy,test`. No se cambian rutas, Netwatch, NAT ni colas. El período parcial y avisos pendientes se pierden si se reinicia el router; un fallo de envío prolonga el período hasta la entrega. La versión genérica requiere validación propia.
 
 ## Diagnóstico
 | Síntoma | Revisar |
